@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>妞妞鬆餅屋</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#bfe6f5;color:#4a2a17;font-family:'Noto Sans TC',system-ui,sans-serif;font-size:18px}
+main{max-width:440px;margin:0 auto;padding:16px}
+h1{margin:0 0 12px;background:#ff8a5c;color:#fff;border:4px solid #4a2a17;border-radius:30px;text-align:center;padding:12px;font-size:32px;text-shadow:0 3px 0 #4a2a17}
+.wait{background:#fff08a;border:4px solid #c62f3f;border-radius:18px;padding:12px;text-align:center;font-weight:700;font-size:22px;color:#a81f30;margin-bottom:12px}
+.item{display:flex;align-items:center;gap:10px;border:3px solid #4a2a17;border-radius:18px;padding:10px 12px;margin-bottom:10px}
+.item b{flex:1}
+.item button{width:44px;height:44px;border:3px solid #4a2a17;border-radius:12px;background:#fff;color:#4a2a17;font-size:24px}
+.item span{min-width:24px;text-align:center;font-weight:700}
+input{width:100%;font-size:20px;padding:12px;border:3px solid #4a2a17;border-radius:14px;margin:6px 0 12px}
+.go{display:block;width:100%;min-height:56px;font-size:22px;font-weight:700;border:4px solid #4a2a17;border-radius:18px;background:#ff8a5c;color:#4a2a17;text-align:center;text-decoration:none;padding:12px;margin-bottom:10px}
+.go:disabled{opacity:.5}
+#msg{white-space:pre-line;font-weight:700;margin:8px 0}
+pre{white-space:pre-wrap;background:#fff;border-radius:12px;padding:12px;font:inherit}
+</style>
+</head>
+<body>
+<main>
+<h1>妞妞鬆餅屋</h1>
+<div class="wait">下單後 30 分鐘才能取餐</div>
+<div id="list"></div>
+<label for="tel">手機號碼</label>
+<input id="tel" type="tel" inputmode="numeric" maxlength="10" placeholder="09xxxxxxxx" autocomplete="tel">
+<button class="go" id="send">送出訂單</button>
+<div id="msg" role="status"></div>
+<div id="manual" hidden></div>
+</main>
+<script>
+var items=[['原味鬆餅','#fff2b8'],['巧克力鬆餅','#ecd3bd'],['草莓鬆餅','#ffd6dc'],['起司鬆餅','#ffe38a'],['滿分滿福鬆餅','#d5efc6'],['蜂蜜鬆餅','#ffcf70']];
+var EM=atob('YW1iZXIxMDVAc21haWwuaWxjLmVkdS50dw=='),PH=atob('MDkxMjIwOTkyOQ==');
+var qty=items.map(function(){return 0});
+function $(i){return document.getElementById(i)}
+items.forEach(function(it,i){
+  var d=document.createElement('div');d.className='item';d.style.background=it[1];
+  d.innerHTML='<b>'+it[0]+' $0</b><button type="button" aria-label="減少'+it[0]+'">－</button><span>0</span><button type="button" aria-label="增加'+it[0]+'">＋</button>';
+  var b=d.querySelectorAll('button'),s=d.querySelector('span');
+  b[0].onclick=function(){qty[i]=Math.max(0,qty[i]-1);s.textContent=qty[i]};
+  b[1].onclick=function(){qty[i]=Math.min(10,qty[i]+1);s.textContent=qty[i]};
+  $('list').appendChild(d);
+});
+function say(t){$('msg').textContent=t}
+function hhmm(d){return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
+$('send').onclick=function(){
+  var tel=$('tel').value.trim();
+  if(!qty.some(function(q){return q>0}))return say('請先選鬆餅');
+  if(!/^09\d{8}$/.test(tel))return say('請輸入正確的手機號碼（09 開頭，共 10 碼）');
+  if(window.google&&google.script){
+    $('send').disabled=true;say('送出中…');
+    google.script.run.withSuccessHandler(function(r){
+      say('訂單已送出！\n'+r.pickup+' 之後可取餐'+(r.sms?'':'\n（簡訊未發出，通知信已寄出）'));
+    }).withFailureHandler(function(e){$('send').disabled=false;say('送出失敗：'+e.message)}).placeOrder({tel:tel,qty:qty});
+    return;
+  }
+  var lines=items.map(function(it,i){return qty[i]?it[0]+' x'+qty[i]:''}).filter(Boolean);
+  var text='妞妞鬆餅屋訂單\n'+lines.join('\n')+'\n手機：'+tel+'\n'+hhmm(new Date(Date.now()+30*60000))+' 後取餐';
+  var m=$('manual');m.hidden=false;m.innerHTML='';
+  say('訂單還沒送出！請按下面按鈕，再按手機裡的「傳送」。');
+  function link(label,href){var a=document.createElement('a');a.className='go';a.textContent=label;a.href=href;m.appendChild(a)}
+  var ios=/iPhone|iPad/.test(navigator.userAgent);
+  link('① 寄 Email','mailto:'+EM+'?subject='+encodeURIComponent('妞妞鬆餅屋訂單 '+tel)+'&body='+encodeURIComponent(text));
+  link('② 傳簡訊','sms:'+PH+(ios?'&':'?')+'body='+encodeURIComponent(text));
+  var c=document.createElement('button');c.className='go';c.textContent='按鈕沒反應？複製訂單';
+  c.onclick=function(){navigator.clipboard.writeText(text).then(function(){say('已複製，請貼到簡訊或信件')},function(){say('請長按下方文字複製')})};
+  m.appendChild(c);
+  var p=document.createElement('pre');p.textContent=text+'\n\nEmail：'+EM+'\n簡訊：'+PH;m.appendChild(p);
+};
+</script>
+</body>
+</html>
